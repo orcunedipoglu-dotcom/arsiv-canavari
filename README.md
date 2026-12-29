@@ -1,33 +1,81 @@
+# Arsiv Canavari
+
+Arsiv Canavari is a free, local photo finder for macOS. It groups exact duplicates and visually similar images, including many RAW and PSD formats. Images are analyzed on your Mac and are not uploaded.
+
+## Download
+
+Download the app and source archive from [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases).
+
+- Requires macOS 14 or later.
+- The current app package is built for Apple Silicon (arm64).
+- The app is not Developer ID signed or notarized. macOS may show a security warning when opening it.
+- Check the downloaded ZIP with the accompanying SHA-256 file.
+
+## Features
+
+- Verifies exact duplicates with SHA-256.
+- Finds visually similar frames using small local previews.
+- Supports common image formats, PSD, and RAW extensions supported by macOS previews.
+- Lets you filter results by extension and sort groups and files by date or size.
+- Protects RAW and PSD files from bulk selection by default.
+- Moves selected files to a review folder or sends them to the macOS Trash after confirmation.
+- Keeps scan history locally on the Mac.
+
+See [HELP.md](HELP.md) for usage details and limitations.
+
+## Build from source
+
+Open this folder in Xcode or run:
+
+```sh
+./scripts/build-app.sh
+./scripts/package-app.sh
+```
+
+The project uses Swift 6 and requires macOS 14 or later.
+
+## License
+
+No software license is included. The repository is public for viewing and downloading; reuse and redistribution of the source code are not granted by a license.
+
+## Türkçe
+
 # Arşiv Canavarı
 
-Mac için yerel fotoğraf kopyası tarayıcısı. SwiftUI ile yazılmıştır.
+Arşiv Canavarı, macOS için ücretsiz ve yerel çalışan bir fotoğraf bulucudur. Birebir kopyaları ve görsel olarak benzer kareleri gruplar; birçok RAW ve PSD biçimini de tarar. Görseller Mac’inde incelenir ve çevrimiçi yüklenmez.
 
-## Açma
+## İndir
 
-`Arşiv Canavarı.app` paketini açın. Kaynak projeyi Xcode ile de açabilir veya Terminal'de proje klasöründen `./scripts/build-app.sh` ile uygulama paketini yeniden oluşturabilirsiniz.
+Uygulamayı ve kaynak arşivini [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases) sayfasından indir.
 
-## İlk sürüm kapsamı
+- macOS 14 veya sonrası gerekir.
+- Mevcut uygulama paketi Apple Silicon (arm64) için derlenmiştir.
+- Uygulama Developer ID ile imzalanmamış ve notarize edilmemiştir. macOS açarken güvenlik uyarısı gösterebilir.
+- İndirilen ZIP’in bütünlüğünü yanındaki SHA-256 dosyasıyla kontrol et.
 
-- Kullanıcının tek taramada seçtiği birden fazla klasörün altındaki görüntü dosyalarını tarar.
-- Dosya boyutu eşit olan adayları SHA-256 ile doğrular ve birebir kopyaları gruplar.
-- RAW, JPEG, HEIC ve diğer destekli görüntüleri küçük yerel önizlemeler üzerinden görsel benzerlik için karşılaştırır.
-- Birebir kopyalar ile görsel olarak benzer grupları ayrı gösterir; sonuç listesinde thumbnail, karşılaştırmada görsel, dosya yolu, format, çözünürlük ve boyut sunar.
-- Benzerlik toleransı ayarlanabilir; daha sıkı eşik daha az aday, daha geniş eşik daha fazla aday getirir. Ayar 2–6 aralığındadır.
-- Tarama ilerlemesini gösterir ve taramayı durdurmaya izin verir.
-- İşaretlenen kopyaları inceleme klasörüne taşıyabilir veya onaydan sonra macOS Çöp Sepeti'ne gönderebilir.
-- Özel Dock ikonu ve arayüzde macOS SF Symbols kullanır.
-- Görsel analizini en fazla dört paralel işte yapar; gereksiz tam boyutlu görsel açılışını önler.
-- Son 30 tamamlanmış tarama için yerel geçmiş tutar; geçmişten aynı klasörleri yeniden tarayabilir ve kayıtları silebilirsin.
+## Özellikler
 
-Tarama yerel çalışır. Görsel benzerlik, 9×8 piksellik önizlemelerden üretilen perceptual hash ile aday eşleştirir; benzer sonuçlar kullanıcı tarafından incelenmelidir. Düşük çözünürlüklü önizleme üretilemeyen RAW dosyaları görsel benzerlik grubuna alınmaz. Apple Photos ve Lightroom kütüphanesine doğrudan tarama henüz yoktur. İnceleme klasörü taramadan hariç tutulur. Taşıma kalıcı silme yapmaz; Çöp Sepeti işlemi macOS’un geri alınabilir Çöp Sepeti akışını kullanır.
+- Birebir kopyaları SHA-256 ile doğrular.
+- Küçük yerel önizlemelerle görsel olarak benzer kareleri bulur.
+- Yaygın görsel biçimlerinin yanı sıra macOS’un önizleme çıkarabildiği PSD ve RAW uzantılarını destekler.
+- Sonuçları uzantıya göre seçmeye; grupları ve dosyaları tarihe veya boyuta göre sıralamaya izin verir.
+- RAW ve PSD dosyalarını toplu seçimde varsayılan olarak korur.
+- Seçilen dosyaları inceleme klasörüne taşır veya onaydan sonra macOS Çöp Sepeti’ne gönderir.
+- Tarama geçmişini Mac’te yerel olarak tutar.
 
-## Testler
+Kullanım ayrıntıları ve sınırlamalar için [HELP.md](HELP.md) dosyasına bak.
 
-`swift test` birebir kopya bulmayı, PNG/JPEG çapraz format benzerliğini, birden fazla klasör taramasını, geçmiş kayıtlarını, iptali, bozuk dosyaları ve büyük sentetik arşiv taramasını doğrular.
+## Kaynaktan derleme
 
-## Paylaşım paketi
+Bu klasörü Xcode ile aç veya şu komutları çalıştır:
 
-Yerel bir ZIP ve SHA-256 kontrol dosyası oluşturmak için `./scripts/package-app.sh` çalıştır. Varsayılan paket ad-hoc imzalıdır ve geliştirme/deneme paylaşımı içindir. macOS Gatekeeper üzerinden sorunsuz dağıtım için Apple Developer ID ile imzalama ve notarizasyon gerekir. Bu çalışma alanında Developer ID kimliği veya notarizasyon profili bulunmadığından, burada üretilen ZIP noter onaylı dağıtım olarak sunulmamalıdır. Kaynak kodunu ücretsiz paylaşmak için GitHub gibi bir depo/Release sayfası kullanabilirsin; yükleme ve yayınlama bu betiğin dışında kalır.
+```sh
+./scripts/build-app.sh
+./scripts/package-app.sh
+```
 
-Developer ID ile paket üretmek için `CODESIGN_IDENTITY` ortam değişkenini Keychain'deki imza kimliğine ayarla. Notarizasyon gönderimi ve Apple hesabı ayarları ayrıca tamamlanmalıdır.
+Proje Swift 6 kullanır ve macOS 14 veya sonrası gerekir.
 
+## Lisans
+
+Depoda bir yazılım lisansı bulunmuyor. Depo görüntüleme ve indirme için herkese açıktır; kaynak kodunu yeniden kullanma ve dağıtma hakları bir lisansla verilmemiştir.
