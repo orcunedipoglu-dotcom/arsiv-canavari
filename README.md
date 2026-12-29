@@ -39,7 +39,7 @@ The project uses Swift 6 and requires macOS 14 or later.
 
 ## License
 
-No software license is included. The repository is public for viewing and downloading; reuse and redistribution of the source code are not granted by a license.
+This project is licensed under the GNU General Public License v3.0 only (GPL-3.0). See [LICENSE](LICENSE) for the full terms. You may use, modify, and redistribute it under those terms; distributed modified versions must also provide the corresponding source under GPL-3.0.
 
 ## Türkçe
 
@@ -84,4 +84,4 @@ Proje Swift 6 kullanır ve macOS 14 veya sonrası gerekir.
 
 ## Lisans
 
-Depoda bir yazılım lisansı bulunmuyor. Depo görüntüleme ve indirme için herkese açıktır; kaynak kodunu yeniden kullanma ve dağıtma hakları bir lisansla verilmemiştir.
+Bu proje yalnızca GNU Genel Kamu Lisansı 3.0 (GPL-3.0) ile lisanslanmıştır. Tam koşullar için [LICENSE](LICENSE) dosyasına bak. Yazılımı bu koşullarla kullanabilir, değiştirebilir ve dağıtabilirsin; dağıtılan değiştirilmiş sürümlerin karşılık gelen kaynak kodu da GPL-3.0 kapsamında sunulmalıdır.
