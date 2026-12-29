@@ -4,12 +4,15 @@ Arsiv Canavari is a free, local photo finder for macOS. It groups exact duplicat
 
 ## Download
 
-Download the app and source archive from [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases).
+Download the app and source archive from [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases), or get the DMG directly below.
+
+- [macOS app DMG](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/raw/refs/heads/main/downloads/Arsiv-Canavari-macOS.dmg)
+- [DMG SHA-256](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/raw/refs/heads/main/downloads/Arsiv-Canavari-macOS.dmg.sha256)
 
 - Requires macOS 14 or later.
 - The current app package is built for Apple Silicon (arm64).
 - The app is not Developer ID signed or notarized. macOS may show a security warning when opening it.
-- Check the downloaded ZIP with the accompanying SHA-256 file.
+- Verify the downloaded DMG or ZIP with its matching SHA-256 file.
 
 ## Features
 
@@ -46,12 +49,15 @@ Arşiv Canavarı, macOS için ücretsiz ve yerel çalışan bir fotoğraf bulucu
 
 ## İndir
 
-Uygulamayı ve kaynak arşivini [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases) sayfasından indir.
+Uygulamayı ve kaynak arşivini [GitHub Releases](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/releases) sayfasından indir veya DMG’yi doğrudan aşağıdan al.
+
+- [macOS uygulama DMG’si](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/raw/refs/heads/main/downloads/Arsiv-Canavari-macOS.dmg)
+- [DMG SHA-256](https://github.com/orcunedipoglu-dotcom/arsiv-canavari/raw/refs/heads/main/downloads/Arsiv-Canavari-macOS.dmg.sha256)
 
 - macOS 14 veya sonrası gerekir.
 - Mevcut uygulama paketi Apple Silicon (arm64) için derlenmiştir.
 - Uygulama Developer ID ile imzalanmamış ve notarize edilmemiştir. macOS açarken güvenlik uyarısı gösterebilir.
-- İndirilen ZIP’in bütünlüğünü yanındaki SHA-256 dosyasıyla kontrol et.
+- İndirilen DMG veya ZIP’in bütünlüğünü ilgili SHA-256 dosyasıyla kontrol et.
 
 ## Özellikler
 
