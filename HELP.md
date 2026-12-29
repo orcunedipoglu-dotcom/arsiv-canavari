@@ -1,3 +1,59 @@
+# Arsiv Canavari Help
+
+**Version:** 0.1 · **Year:** 2026
+
+Arsiv Canavari finds exact duplicates and visually similar photos in folders you choose. Scanning runs on your Mac; files are not sent to an online service.
+
+## First scan
+
+1. Select **Scan Folders**.
+2. Choose one or more folders. Their subfolders are included.
+3. Follow progress in the sidebar. Stop a long scan with **Stop Scan**.
+4. When results are ready, choose a match group in the sidebar to compare photos.
+
+Hidden files and folders are skipped. A folder named **Arsiv Canavari Review** is excluded from scanning.
+
+## Match types and formats
+
+- **Exact duplicates:** Files with the same size are checked with SHA-256. Identical contents are grouped even when names or folders differ.
+- **Similar frames:** Small previews are converted into visual fingerprints. Resized, re-saved, or slightly changed images may appear here. Review both the images and paths before moving or trashing anything.
+
+The app scans common formats such as JPEG, PNG, HEIC/HEIF, TIFF, GIF, PSD, WebP, and AVIF, plus RAW extensions including ARW, CR2/CR3, DNG, NEF, RAF, and RW2. Whether a file can be compared depends on macOS being able to create a preview for it. Files without a preview are omitted from results.
+
+## Similarity threshold and settings
+
+The **Similarity Tolerance** control affects only visually similar matches. Its range is 2–6: lower values are stricter; higher values return more candidates and may include unrelated matches. The default is 6. After changing it, select **Rescan**. Exact-duplicate results are unaffected.
+
+**Settings** lets you change the threshold, interface language, and whether RAW and PSD files are protected from bulk selection. The interface follows the macOS language by default; Turkish and English are available. RAW/PSD protection is enabled by default. Even with protection off, the app warns before sending those files to Trash.
+
+You can sort match groups and files by modification date, newest first or oldest first, and by size, largest first or smallest first.
+
+## Selecting and handling files
+
+Open a group and select the files you want to remove. At least one file in each group must remain.
+
+The **Select Matches** menu can select duplicates across groups or select by a scanned extension. When a group contains only one file of the chosen extension, that file stays selected as the group’s keeper. **Clear Selection** removes all selections.
+
+- **Move to Review:** Selected files go into an **Arsiv Canavari Review** folder inside a destination you choose. Name collisions are renamed. This does not permanently delete files.
+- **Trash:** The app asks for confirmation and moves files to the macOS Trash, where they can be restored.
+
+Actions update the current results without starting another scan. If files change outside the app, select **Rescan** to refresh. The active library paths appear under the main heading. Right-click a preview to choose **Show in Folder** or **View**.
+
+## Scan history and privacy
+
+The sidebar keeps the last 30 completed scans. A history entry shows the date, group counts, and folder paths; selecting one scans those folders again. Previous match results and previews are not saved. **Clear History** removes history from this Mac. Cancelled and failed scans are not added.
+
+Photos are analyzed locally using small previews. The app does not scan Apple Photos or Lightroom catalogs directly; select the photo folders visible in Finder. History is stored as a local JSON file in Application Support. It does not contain photo data, previews, file contents, or EXIF.
+
+## Troubleshooting
+
+- **No results:** Check that the selected folder contains supported image files and that the app can access it.
+- **A RAW file is missing:** macOS may not have produced a preview. Export it to a supported image format and scan again.
+- **Too many similar frames:** Set the threshold to **Strict** and rescan.
+- **Results are out of date:** Rescan after another app changes the folders.
+
+---
+
 # Arşiv Canavarı Yardım
 
 **Sürüm:** 0.1 · **Yıl:** 2026
