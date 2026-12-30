@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct ScannedPhoto: Identifiable, Hashable, Sendable {
@@ -10,6 +11,8 @@ public struct ScannedPhoto: Identifiable, Hashable, Sendable {
     public let pixelWidth: Int?
     public let pixelHeight: Int?
     public let modified: Date?
+    public let fileIdentifier: String?
+    public let volumeIdentifier: String?
 
     public var name: String { url.lastPathComponent }
     public var formatName: String { url.pathExtension.uppercased() }
@@ -17,6 +20,36 @@ public struct ScannedPhoto: Identifiable, Hashable, Sendable {
     public var dimensions: String? {
         guard let pixelWidth, let pixelHeight else { return nil }
         return "\(pixelWidth) × \(pixelHeight)"
+    }
+}
+
+/// Rejects stale selections and symbolic links before a file is moved or sent to Trash.
+public enum FileOperationSafety {
+    public static func fileIdentifier(for url: URL) -> String? {
+        guard url.isFileURL else { return nil }
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        return "\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+    }
+
+    public static func isCurrent(_ photo: ScannedPhoto) -> Bool {
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
+            .volumeIdentifierKey
+        ]
+        guard let values = try? photo.url.resourceValues(forKeys: keys),
+              values.isSymbolicLink != true,
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              Int64(fileSize) == photo.size,
+              values.contentModificationDate == photo.modified else { return false }
+
+        guard let expectedFileIdentifier = photo.fileIdentifier,
+              fileIdentifier(for: photo.url) == expectedFileIdentifier else { return false }
+        if let expectedVolumeIdentifier = photo.volumeIdentifier {
+            guard values.volumeIdentifier.map({ String(describing: $0) }) == expectedVolumeIdentifier else { return false }
+        }
+        return true
     }
 }
 

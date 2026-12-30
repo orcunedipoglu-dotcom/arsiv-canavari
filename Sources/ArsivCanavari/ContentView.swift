@@ -59,6 +59,11 @@ enum AppLocalization {
         return support.appendingPathComponent("ArsivCanavari/scan-history.json")
     }
 
+    private static var fingerprintCacheURL: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return support.appendingPathComponent("ArsivCanavari/fingerprint-cache.json")
+    }
+
     private func saveHistory() {
         do {
             try ScanHistoryStore.save(history, to: Self.historyURL)
@@ -115,7 +120,11 @@ enum AppLocalization {
         let progressModel = self
         scanTask = Task.detached(priority: .userInitiated) { [weak self, progressModel, generation] in
             do {
-                let result = try await DuplicateScanner.scan(scanRoots, visualTolerance: threshold) { value, phase in
+                let result = try await DuplicateScanner.scan(
+                    scanRoots,
+                    visualTolerance: threshold,
+                    fingerprintCacheURL: Self.fingerprintCacheURL
+                ) { value, phase in
                     Task { @MainActor [progressModel, generation] in
                         guard progressModel.scanGeneration == generation,
                               progressModel.state == .scanning,
@@ -127,7 +136,10 @@ enum AppLocalization {
                 await MainActor.run {
                     guard self?.scanGeneration == generation else { return }
                     self?.groups = result
-                    self?.selectedGroupID = result.first?.id
+                    let initialKind: DuplicateGroup.Kind = result.contains { $0.kind == .exact } || result.isEmpty
+                        ? .exact
+                        : .visuallySimilar
+                    self?.selectedGroupID = result.first { $0.kind == initialKind }?.id
                     self?.state = .complete
                     self?.progress = 1
                     self?.status = result.isEmpty ? "Kopya bulunmadı" : "\(result.count) kopya grubu bulundu"
@@ -185,6 +197,13 @@ enum AppLocalization {
         selectedURLs = DuplicateSelection.allDuplicates(in: groups, protectRAW: protectRAW)
     }
 
+    func selectExactDuplicates(protectRAW: Bool) {
+        selectedURLs = DuplicateSelection.allDuplicates(
+            in: groups.filter { $0.kind == .exact },
+            protectRAW: protectRAW
+        )
+    }
+
     func selectDuplicates(fileExtension: String) {
         selectedURLs = DuplicateSelection.byExtension(fileExtension, in: groups)
     }
@@ -193,14 +212,43 @@ enum AppLocalization {
         selectedGroupID = groups.first { kind == nil || $0.kind == kind }?.id
     }
 
-    private func applyCompletedRemoval(_ removedURLs: Set<URL>, selectedKind: DuplicateGroup.Kind?) {
+    private func applyCompletedRemoval(
+        _ removedURLs: Set<URL>,
+        selectedKind: DuplicateGroup.Kind?,
+        operation: String,
+        localeIdentifier: String
+    ) {
         guard !removedURLs.isEmpty else { return }
+        let sizes = Dictionary(groups.flatMap(\.photos).map { ($0.url, $0.size) }, uniquingKeysWith: { first, _ in first })
+        let movedBytes = removedURLs.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }
         groups = groups.compactMap { $0.removingPhotos(at: removedURLs) }
         selectedURLs.subtract(removedURLs)
         if !groups.contains(where: { $0.id == selectedGroupID }) {
             selectFirstVisibleGroup(kind: selectedKind)
         }
-        status = "\(removedURLs.count) dosya işlendi · sonuçlar güncellendi"
+        let amount = ByteCountFormatter.string(fromByteCount: movedBytes, countStyle: .file)
+        let message = operation == "trash"
+            ? "Çöp Sepeti'ne taşındı · %lld dosya · %@ Çöp Sepeti boşaltılınca açılır"
+            : "Taşıma tamamlandı · %lld dosya · %@ taşındı"
+        status = AppLocalization.formatted(message, localeIdentifier: localeIdentifier,
+                                           arguments: [removedURLs.count as CVarArg, amount as CVarArg])
+    }
+
+    private func currentSelectedURLs() -> Set<URL> {
+        let photos = Dictionary(groups.flatMap(\.photos).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(selectedURLs.filter { url in
+            guard let photo = photos[url] else { return false }
+            return FileOperationSafety.isCurrent(photo)
+        })
+    }
+
+    private func reportSkippedChangedFiles(_ count: Int, localeIdentifier: String) {
+        guard count > 0 else { return }
+        status += " · " + AppLocalization.formatted(
+            "Güvenlik için %lld değişen dosya atlandı; yeniden tara",
+            localeIdentifier: localeIdentifier,
+            arguments: [count as CVarArg]
+        )
     }
 
     func moveSelected(selectedKind: DuplicateGroup.Kind?, localeIdentifier: String) {
@@ -212,12 +260,26 @@ enum AppLocalization {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        var movedURLs = Set<URL>()
+        var changedDuringMove = Set<URL>()
+        var skippedCount = 0
         do {
             let reviewFolder = destination.appendingPathComponent("Arşiv Canavarı İnceleme", isDirectory: true)
             try FileManager.default.createDirectory(at: reviewFolder, withIntermediateDirectories: true)
             let requestedURLs = selectedURLs
-            var movedURLs = Set<URL>()
-            for source in requestedURLs {
+            let safeURLs = currentSelectedURLs()
+            skippedCount = requestedURLs.subtracting(safeURLs).count
+            selectedURLs = safeURLs
+            guard !safeURLs.isEmpty else {
+                status = "Dosyalar tarama sonrasında değişti veya bulunamadı; işlem yapılmadı. Yeniden tara."
+                return
+            }
+            let photos = Dictionary(groups.flatMap(\.photos).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+            for source in safeURLs {
+                guard let photo = photos[source], FileOperationSafety.isCurrent(photo) else {
+                    changedDuringMove.insert(source)
+                    continue
+                }
                 var target = reviewFolder.appendingPathComponent(source.lastPathComponent)
                 if FileManager.default.fileExists(atPath: target.path) {
                     let stem = source.deletingPathExtension().lastPathComponent
@@ -227,37 +289,65 @@ enum AppLocalization {
                 try FileManager.default.moveItem(at: source, to: target)
                 movedURLs.insert(source)
             }
-            applyCompletedRemoval(movedURLs, selectedKind: selectedKind)
+            applyCompletedRemoval(movedURLs, selectedKind: selectedKind, operation: "move", localeIdentifier: localeIdentifier)
+            selectedURLs.subtract(changedDuringMove)
+            reportSkippedChangedFiles(skippedCount + changedDuringMove.count, localeIdentifier: localeIdentifier)
         } catch {
-            let remainingURLs = selectedURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
-            let movedURLs = selectedURLs.subtracting(remainingURLs)
-            applyCompletedRemoval(movedURLs, selectedKind: selectedKind)
-            status = "Taşıma hatası: \(error.localizedDescription)"
+            applyCompletedRemoval(movedURLs, selectedKind: selectedKind, operation: "move", localeIdentifier: localeIdentifier)
+            selectedURLs.subtract(changedDuringMove)
+            reportSkippedChangedFiles(skippedCount + changedDuringMove.count, localeIdentifier: localeIdentifier)
+            if movedURLs.isEmpty {
+                status = "Taşıma hatası: \(error.localizedDescription)"
+            } else {
+                status += " · " + AppLocalization.formatted("Taşıma hatası: %@", localeIdentifier: localeIdentifier,
+                                                            arguments: [error.localizedDescription as CVarArg])
+            }
         }
     }
 
-    func trashSelected(selectedKind: DuplicateGroup.Kind?) {
+    func trashSelected(selectedKind: DuplicateGroup.Kind?, localeIdentifier: String) {
         guard !selectedURLs.isEmpty else { return }
+        var trashedURLs = Set<URL>()
+        var changedBeforeTrash = Set<URL>()
+        var skippedCount = 0
         do {
             let requestedURLs = selectedURLs
-            var trashedURLs = Set<URL>()
-            for source in requestedURLs {
+            let safeURLs = currentSelectedURLs()
+            skippedCount = requestedURLs.subtracting(safeURLs).count
+            selectedURLs = safeURLs
+            guard !safeURLs.isEmpty else {
+                status = "Dosyalar tarama sonrasında değişti veya bulunamadı; işlem yapılmadı. Yeniden tara."
+                return
+            }
+            let photos = Dictionary(groups.flatMap(\.photos).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+            for source in safeURLs {
+                guard let photo = photos[source], FileOperationSafety.isCurrent(photo) else {
+                    changedBeforeTrash.insert(source)
+                    continue
+                }
                 try FileManager.default.trashItem(at: source, resultingItemURL: nil)
                 trashedURLs.insert(source)
             }
-            applyCompletedRemoval(trashedURLs, selectedKind: selectedKind)
+            applyCompletedRemoval(trashedURLs, selectedKind: selectedKind, operation: "trash", localeIdentifier: localeIdentifier)
+            selectedURLs.subtract(changedBeforeTrash)
+            reportSkippedChangedFiles(skippedCount + changedBeforeTrash.count, localeIdentifier: localeIdentifier)
         } catch {
-            let remainingURLs = selectedURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
-            let trashedURLs = selectedURLs.subtracting(remainingURLs)
-            applyCompletedRemoval(trashedURLs, selectedKind: selectedKind)
-            status = "Çöp Sepeti işlemi tamamlanamadı: \(error.localizedDescription)"
+            applyCompletedRemoval(trashedURLs, selectedKind: selectedKind, operation: "trash", localeIdentifier: localeIdentifier)
+            selectedURLs.subtract(changedBeforeTrash)
+            reportSkippedChangedFiles(skippedCount + changedBeforeTrash.count, localeIdentifier: localeIdentifier)
+            if trashedURLs.isEmpty {
+                status = "Çöp Sepeti işlemi tamamlanamadı: \(error.localizedDescription)"
+            } else {
+                status += " · " + AppLocalization.formatted("Çöp Sepeti işlemi tamamlanamadı: %@", localeIdentifier: localeIdentifier,
+                                                            arguments: [error.localizedDescription as CVarArg])
+            }
         }
     }
 }
 
 struct ContentView: View {
     @State private var model = LibraryModel()
-    @State private var selectedKind: DuplicateGroup.Kind?
+    @State private var selectedKind: DuplicateGroup.Kind? = .exact
     @State private var showTrashConfirmation = false
     @State private var showSettings = false
     @State private var showHistory = false
@@ -427,13 +517,23 @@ struct ContentView: View {
         .background(ink)
         .preferredColorScheme(.dark)
         .environment(\.locale, appLocale)
+        .onChange(of: model.state) { _, newState in
+            guard newState == .complete else { return }
+            if model.groups.contains(where: { $0.kind == .exact }) {
+                selectedKind = .exact
+            } else if model.groups.contains(where: { $0.kind == .visuallySimilar }) {
+                selectedKind = .visuallySimilar
+            } else {
+                selectedKind = .exact
+            }
+        }
         .confirmationDialog(
             trashConfirmationTitle,
             isPresented: $showTrashConfirmation,
             titleVisibility: .visible
         ) {
             Button(AppLocalization.string(model.selectedProtectedSourceCount > 0 ? "RAW / PSD dosyalarını da Taşı" : "Çöp Sepeti'ne Taşı", localeIdentifier: appLocale.identifier), role: .destructive) {
-                model.trashSelected(selectedKind: selectedKind)
+                model.trashSelected(selectedKind: selectedKind, localeIdentifier: appLocale.identifier)
             }
             Button("Vazgeç", role: .cancel) {}
         } message: {
@@ -468,12 +568,9 @@ struct ContentView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14).fill(accent.gradient).frame(width: 42, height: 42)
-                    Image(systemName: "pawprint.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                }
+                AppIconImage().frame(width: 42, height: 42)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ARŞİV").font(.system(size: 10, weight: .black, design: .rounded)).tracking(2).foregroundStyle(.white.opacity(0.48))
                     Text("Canavarı").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(.white)
@@ -509,6 +606,7 @@ struct ContentView: View {
                 .buttonStyle(.plain).foregroundStyle(.white.opacity(0.72))
                 .padding(.horizontal, 11).padding(.vertical, 10)
             }
+            selectionActions
             Button { showSettings = true } label: {
                 Label("Ayarlar", systemImage: "gearshape")
                     .font(.system(size: 12, weight: .medium))
@@ -531,7 +629,59 @@ struct ContentView: View {
                 ProgressView(value: model.progress).tint(accent)
             }
         }
-        .padding(20).frame(width: 235).background(Color(red: 0.095, green: 0.10, blue: 0.135))
+        .padding(16).frame(width: 250).background(Color(red: 0.095, green: 0.10, blue: 0.135))
+    }
+
+    private var selectionActions: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            sectionLabel("İŞLEMLER")
+            Menu {
+                Button("Birebir kopyaları seç", systemImage: "checkmark.circle") {
+                    model.selectExactDuplicates(protectRAW: protectRAWInBulkSelection)
+                }
+                Button("Tüm gruplardaki kopyaları seç", systemImage: "checkmark.circle.fill") {
+                    model.selectAllDuplicates(protectRAW: protectRAWInBulkSelection)
+                }
+                Menu("Uzantıya göre seç") {
+                    ForEach(foundExtensions, id: \.self) { fileExtension in
+                        Button(".\(fileExtension) dosyalarını seç") {
+                            model.selectDuplicates(fileExtension: fileExtension)
+                        }
+                    }
+                }
+                Button("Seçimi temizle", systemImage: "xmark.circle") {
+                    model.selectedURLs = []
+                }
+            } label: {
+                Label("Birebir kopyaları seç", systemImage: "checklist")
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .tint(.white.opacity(0.35))
+            .disabled(model.groups.isEmpty || model.state == .scanning)
+
+            Button { showTrashConfirmation = true } label: {
+                Label("Çöp Sepeti · \(model.selectedURLs.count)", systemImage: "trash")
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .tint(.red.opacity(0.75))
+            .disabled(model.selectedURLs.isEmpty)
+
+            Button { model.moveSelected(selectedKind: selectedKind, localeIdentifier: appLocale.identifier) } label: {
+                Label("İncelemeye Taşı", systemImage: "tray.and.arrow.down")
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(accent)
+            .disabled(model.selectedURLs.isEmpty)
+        }
     }
 
     private var topBar: some View {
@@ -805,34 +955,11 @@ struct ContentView: View {
                 Text(model.state == .scanning
                      ? "Tarama sürüyor · %\(Int(model.progress * 100))"
                      : (model.selectedURLs.isEmpty
-                        ? (model.groups.isEmpty ? "Hazır" : "\(model.groups.count) eşleşme grubu")
+                        ? localizedStatus(model.status)
                         : "\(model.selectedURLs.count) seçili · \(ByteCountFormatter.string(fromByteCount: model.selectedBytes, countStyle: .file) )"))
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
                 Text("Taşıma kalıcı silme yapmaz; seçtiğiniz inceleme klasörüne aktarır.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.4))
             }
-            Spacer()
-            Menu {
-                Button("Tüm gruplardaki kopyaları seç", systemImage: "checkmark.circle") {
-                    model.selectAllDuplicates(protectRAW: protectRAWInBulkSelection)
-                }
-                Menu("Uzantıya göre seç") {
-                    ForEach(foundExtensions, id: \.self) { fileExtension in
-                        Button(".\(fileExtension) dosyalarını seç") {
-                            model.selectDuplicates(fileExtension: fileExtension)
-                        }
-                    }
-                }
-                Button("Seçimi temizle", systemImage: "xmark.circle") {
-                    model.selectedURLs = []
-                }
-            } label: {
-                Label("Eşleşmeleri Seç", systemImage: "checklist")
-            }
-            .buttonStyle(.bordered)
-            Button { showTrashConfirmation = true } label: { Label("Çöp Sepeti · \(model.selectedURLs.count)", systemImage: "trash") }
-                .buttonStyle(.bordered).tint(.red.opacity(0.85)).disabled(model.selectedURLs.isEmpty)
-            Button { model.moveSelected(selectedKind: selectedKind, localeIdentifier: appLocale.identifier) } label: { Label("İncelemeye Taşı", systemImage: "tray.and.arrow.down") }
-                .buttonStyle(.borderedProminent).tint(accent).disabled(model.selectedURLs.isEmpty)
         }.padding(.horizontal, 24).padding(.vertical, 14).background(.black.opacity(0.13))
     }
 
@@ -1053,11 +1180,9 @@ private struct ScanAnimationView: View {
                         .foregroundStyle(.white)
                 }
 
-            Image(systemName: "pawprint.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+            AppIconImage()
                 .frame(width: 34, height: 34)
-                .background(Color(red: 0.18, green: 0.19, blue: 0.23), in: Circle())
+                .clipShape(Circle())
                 .overlay(Circle().stroke(.white.opacity(0.12), lineWidth: 1))
                 .offset(x: 48, y: 43)
                 .offset(y: isAnimating ? -3 : 3)
@@ -1118,7 +1243,7 @@ private struct LocalPhotoPreview: View {
             guard preview == nil,
                   let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: 720
                   ] as CFDictionary) else { return }

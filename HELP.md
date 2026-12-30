@@ -1,6 +1,6 @@
 # Arsiv Canavari Help
 
-**Version:** 0.1 · **Year:** 2026
+**Version:** 1.1 · **Year:** 2026
 
 Arsiv Canavari finds exact duplicates and visually similar photos in folders you choose. Scanning runs on your Mac; files are not sent to an online service.
 
@@ -39,11 +39,13 @@ The **Select Matches** menu can select duplicates across groups or select by a s
 
 Actions update the current results without starting another scan. If files change outside the app, select **Rescan** to refresh. The active library paths appear under the main heading. Right-click a preview to choose **Show in Folder** or **View**.
 
+Before moving a selected file or sending it to the Trash, the app checks that it is still the same regular file from the scan. Changed, replaced, or symbolic-link files are skipped and should be rescanned.
+
 ## Scan history and privacy
 
 The sidebar keeps the last 30 completed scans. A history entry shows the date, group counts, and folder paths; selecting one scans those folders again. Previous match results and previews are not saved. **Clear History** removes history from this Mac. Cancelled and failed scans are not added.
 
-Photos are analyzed locally using small previews. The app does not scan Apple Photos or Lightroom catalogs directly; select the photo folders visible in Finder. History is stored as a local JSON file in Application Support. It does not contain photo data, previews, file contents, or EXIF.
+Photos are analyzed locally using small previews. The app does not scan Apple Photos or Lightroom catalogs directly; select the photo folders visible in Finder. Scan history is stored as a local JSON file in Application Support. A separate local fingerprint cache can speed up repeat scans by retaining file identity, size, modification time, visual fingerprints, and exact-match hashes when needed. The cache does not store image data or previews.
 
 ## Troubleshooting
 
@@ -56,7 +58,7 @@ Photos are analyzed locally using small previews. The app does not scan Apple Ph
 
 # Arşiv Canavarı Yardım
 
-**Sürüm:** 0.1 · **Yıl:** 2026
+**Sürüm:** 1.1 · **Yıl:** 2026
 
 Arşiv Canavarı, seçtiğin klasörlerdeki aynı veya görsel olarak benzer fotoğrafları bulup gözden geçirmeni sağlar. Tarama Mac üzerinde yapılır; dosyalar çevrimiçi bir servise gönderilmez.
 
@@ -109,13 +111,15 @@ Benzer kareler kesin kopya olmayabilir. Toplu seçimi kullanırken de taşımada
 
 İşlem tamamlanınca ekrandaki sonuçlar güncellenir; tarama baştan çalıştırılmaz. Herhangi bir dosyayı Finder'da dışarıdan değiştirir veya taşırsan, sonuçları yenilemek için **Yeniden Tara** düğmesini kullan.
 
+Seçilen dosya taşınmadan veya Çöp Sepeti'ne gönderilmeden önce taramadaki dosyayla aynı ve normal bir dosya olduğu yeniden kontrol edilir. Değişmiş, değiştirilmiş veya sembolik bağlantıya dönüşmüş dosyalar atlanır; kütüphaneyi yeniden tara.
+
 Üst başlık altında aktif kütüphaneyi oluşturan tarama klasörlerinin tam yolları görünür. Bir fotoğraf önizlemesine sağ tıklayarak **Klasörde Göster** ile Finder'da konumunu açabilir veya **Görüntüle** ile dosyayı varsayılan görüntüleyicide açabilirsin.
 
 ## Gizlilik ve kapsam
 
 Fotoğraflar yerel olarak incelenir; uygulama görsel analizi için küçük önizlemeler kullanır. Apple Photos veya Lightroom kataloglarını doğrudan taramaz; bu uygulamalardaki fotoğraflara erişmek için Finder'da bulunan dosya klasörlerini seç.
 
-Tarama geçmişi klasör yollarını macOS Application Support alanında yerel JSON dosyası olarak tutar. Fotoğraf verisi, önizleme, dosya içeriği veya EXIF bilgisi geçmişe yazılmaz.
+Tarama geçmişi klasör yollarını macOS Application Support alanında yerel JSON dosyası olarak tutar. Tekrar taramaları hızlandırabilen ayrı bir yerel parmak izi önbelleği; dosya kimliğini, boyutunu, değiştirilme zamanını, görsel parmak izini ve gerektiğinde birebir eşleşme karmasını saklar. Görsel verisi veya önizleme saklamaz.
 
 ## Sorun giderme
 

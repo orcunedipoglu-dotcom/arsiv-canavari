@@ -73,6 +73,112 @@ final class DuplicateScannerTests: XCTestCase {
         XCTAssertEqual(exactGroup.photos.count, 2)
     }
 
+    func testScanSkipsImageSymlinksThatPointOutsideSelectedLibrary() async throws {
+        let fixture = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let selected = fixture.appendingPathComponent("selected", isDirectory: true)
+        let outside = fixture.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let image = patternedImage()
+        try writeImage(image, to: selected.appendingPathComponent("first.png"), type: "public.png")
+        try writeImage(image, to: selected.appendingPathComponent("second.png"), type: "public.png")
+        let outsideImage = outside.appendingPathComponent("outside.png")
+        try writeImage(image, to: outsideImage, type: "public.png")
+        try FileManager.default.createSymbolicLink(
+            at: selected.appendingPathComponent("linked.png"),
+            withDestinationURL: outsideImage
+        )
+
+        let groups = try await DuplicateScanner.scan([selected], visualTolerance: 6)
+
+        let exactGroup = try XCTUnwrap(groups.first { $0.kind == .exact })
+        XCTAssertEqual(exactGroup.photos.count, 2)
+        XCTAssertFalse(exactGroup.photos.contains { $0.name == "linked.png" })
+    }
+
+    func testFileOperationSafetyRejectsSameSizeReplacementAndSymlink() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = folder.appendingPathComponent("first.png")
+        let second = folder.appendingPathComponent("second.png")
+        try writeImage(patternedImage(), to: first, type: "public.png")
+        try FileManager.default.copyItem(at: first, to: second)
+        let knownDate = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: knownDate], ofItemAtPath: first.path)
+        try FileManager.default.setAttributes([.modificationDate: knownDate], ofItemAtPath: second.path)
+        let groups = try await DuplicateScanner.scan([folder], visualTolerance: 6)
+        let photo = try XCTUnwrap(groups.first { $0.kind == .exact }?.photos.first { $0.name == "first.png" })
+        XCTAssertTrue(FileOperationSafety.isCurrent(photo))
+
+        let originalDate = try XCTUnwrap(photo.modified)
+        var replacement = try Data(contentsOf: first)
+        replacement[replacement.count / 2] ^= 0xff
+        try FileManager.default.removeItem(at: first)
+        try replacement.write(to: first)
+        try FileManager.default.setAttributes([.modificationDate: originalDate], ofItemAtPath: first.path)
+
+        let values = try first.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        XCTAssertEqual(values.fileSize, Int(photo.size))
+        XCTAssertEqual(values.contentModificationDate, photo.modified)
+        XCTAssertFalse(FileOperationSafety.isCurrent(photo))
+
+        try FileManager.default.removeItem(at: first)
+        try FileManager.default.createSymbolicLink(at: first, withDestinationURL: second)
+        XCTAssertFalse(FileOperationSafety.isCurrent(photo))
+    }
+
+    func testFileOperationSafetyRejectsReplacedParentSymlink() async throws {
+        let fixture = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let selected = fixture.appendingPathComponent("selected", isDirectory: true)
+        let replacement = fixture.appendingPathComponent("replacement", isDirectory: true)
+        let archived = fixture.appendingPathComponent("archived", isDirectory: true)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
+        let image = patternedImage()
+        try writeImage(image, to: selected.appendingPathComponent("first.png"), type: "public.png")
+        try writeImage(image, to: selected.appendingPathComponent("second.png"), type: "public.png")
+        try writeImage(image, to: replacement.appendingPathComponent("first.png"), type: "public.png")
+        try writeImage(image, to: replacement.appendingPathComponent("second.png"), type: "public.png")
+        let groups = try await DuplicateScanner.scan([selected], visualTolerance: 6)
+        let photo = try XCTUnwrap(groups.first { $0.kind == .exact }?.photos.first)
+        XCTAssertTrue(FileOperationSafety.isCurrent(photo))
+
+        try FileManager.default.moveItem(at: selected, to: archived)
+        try FileManager.default.createSymbolicLink(at: selected, withDestinationURL: replacement)
+
+        XCTAssertFalse(FileOperationSafety.isCurrent(photo))
+    }
+
+    func testFingerprintCacheRecoversFromCorruptDataAndRefreshes() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cacheURL = folder.appendingPathComponent("state/fingerprint-cache.json")
+        let first = folder.appendingPathComponent("first.png")
+        let second = folder.appendingPathComponent("second.png")
+        try writeImage(patternedImage(), to: first, type: "public.png")
+        try FileManager.default.copyItem(at: first, to: second)
+        try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("broken cache".utf8).write(to: cacheURL)
+
+        let firstScan = try await DuplicateScanner.scan([folder], visualTolerance: 6, fingerprintCacheURL: cacheURL)
+        let secondScan = try await DuplicateScanner.scan([folder], visualTolerance: 6, fingerprintCacheURL: cacheURL)
+
+        XCTAssertEqual(firstScan.filter { $0.kind == .exact }.first?.photos.count, 2)
+        XCTAssertEqual(secondScan.filter { $0.kind == .exact }.first?.photos.count, 2)
+        let cacheData = try Data(contentsOf: cacheURL)
+        let cachedItems = try XCTUnwrap(JSONSerialization.jsonObject(with: cacheData) as? [[String: Any]])
+        XCTAssertEqual(cachedItems.count, 2)
+        XCTAssertTrue(cachedItems.allSatisfy { $0["visualHash"] != nil && $0["path"] != nil })
+        XCTAssertTrue(cachedItems.allSatisfy { $0["preview"] == nil && $0["imageData"] == nil })
+
+        try FileManager.default.removeItem(at: second)
+        try writeImage(flatImage(gray: 131), to: second, type: "public.png")
+        let changedScan = try await DuplicateScanner.scan([folder], visualTolerance: 6, fingerprintCacheURL: cacheURL)
+        XCTAssertFalse(changedScan.contains { $0.kind == .exact })
+    }
+
     func testDoesNotGroupBlackAndWhiteFlatImagesAsSimilar() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
